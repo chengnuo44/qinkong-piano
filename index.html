@@ -1,0 +1,124 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171322">
+<title>琴控・自動彈琴</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#171322;color:#f8f3ff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:20px}
+main{max-width:520px;margin:auto}
+h1{text-align:center;color:#e3baff}
+.sub{text-align:center;color:#b8abc9;font-size:13px}
+.card{background:#251e34;border:1px solid #49385d;border-radius:16px;padding:16px;margin:16px 0}
+label{display:block;margin:12px 0 8px}
+select,button{font-size:16px;border-radius:10px;padding:12px;border:0}
+select{width:100%;background:#372b49;color:white}
+button{background:#d7a8ff;color:#24142f;font-weight:bold;cursor:pointer}
+.buttons{display:flex;gap:8px;margin-top:14px}
+.buttons button{flex:1}
+input[type=range]{width:100%;accent-color:#d7a8ff}
+#status{text-align:center;color:#e3baff;margin:14px 0}
+.keys{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.key{height:100px;background:#fff;color:#33243e;border-radius:0 0 8px 8px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px;font-size:12px;border:1px solid #ddd}
+.key.active{background:#d8a5ff;box-shadow:0 0 16px #d8a5ff}
+.note{font-size:12px;color:#c5b7d6;line-height:1.7}
+</style>
+</head>
+<body>
+<main>
+<h1>🎹 琴控</h1>
+<p class="sub">自動彈琴・跨平台網頁原型</p>
+
+<div class="card">
+<label for="song">選擇歌曲</label>
+<select id="song">
+<option value="twinkle">小星星</option>
+<option value="ode">歡樂旋律</option>
+<option value="scale">音階練習</option>
+</select>
+
+<label for="speed">播放速度：<span id="speedText">1.0</span> 倍</label>
+<input id="speed" type="range" min="0.5" max="2" step="0.1" value="1">
+
+<div class="buttons">
+<button id="play">▶ 開始播放</button>
+<button id="stop">■ 停止</button>
+</div>
+<div id="status">準備就緒</div>
+</div>
+
+<div class="card">
+<p>🎼 琴鍵預覽</p>
+<div class="keys" id="keys"></div>
+<p class="note">亮起的琴鍵代表目前播放的音符。請先點「開始播放」啟用音效。</p>
+</div>
+
+<div class="card">
+<b>使用說明</b>
+<p class="note">
+1. 選擇歌曲，再按開始播放。<br>
+2. 拖動速度滑桿調整快慢。<br>
+3. 停止按鈕可結束播放。<br>
+4. 這是獨立網頁，不會讀取或控制其他 App。
+</p>
+</div>
+</main>
+
+<script>
+const songs={
+twinkle:[0,0,4,4,5,5,4,3,3,2,2,1,1,0,4,4,3,3,2,2,1,4,4,3,3,2,2,1,0,0,4,4,5,5,4,3,3,2,2,1,1,0],
+ode:[0,0,1,2,2,1,0,4,4,5,5,4,4,3,0,0,1,2,2,1,0,4,4,3,3,2],
+scale:[0,1,2,3,4,5,6,7,6,5,4,3,2,1,0]
+};
+const freqs=[261.63,293.66,329.63,349.23,392,440,493.88,523.25];
+const names=["Do","Re","Mi","Fa","Sol","La","Si","Do"];
+const keys=document.getElementById("keys");
+names.forEach((n,i)=>{
+ const k=document.createElement("div");
+ k.className="key";k.id="k"+i;k.textContent=n;keys.appendChild(k);
+});
+let audio=null,playing=false,timer=null,index=0,sequence=[];
+const status=document.getElementById("status");
+const speed=document.getElementById("speed");
+speed.oninput=()=>document.getElementById("speedText").textContent=Number(speed.value).toFixed(1);
+function clearKeys(){document.querySelectorAll(".key").forEach(k=>k.classList.remove("active"))}
+function stop(){
+ playing=false;clearTimeout(timer);timer=null;clearKeys();
+ status.textContent="已停止";document.getElementById("play").textContent="▶ 開始播放";
+}
+function step(){
+ if(!playing)return;
+ if(index>=sequence.length){stop();status.textContent="🎉 播放完成";return}
+ clearKeys();
+ const n=sequence[index];
+ document.getElementById("k"+n).classList.add("active");
+ try{
+  const osc=audio.createOscillator(),gain=audio.createGain();
+  osc.type="sine";osc.frequency.value=freqs[n];
+  gain.gain.setValueAtTime(0.16,audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+0.32);
+  osc.connect(gain);gain.connect(audio.destination);
+  osc.start();osc.stop(audio.currentTime+0.33);
+ }catch(e){}
+ index++;
+ status.textContent="播放中："+index+" / "+sequence.length;
+ timer=setTimeout(step,450/Number(speed.value));
+}
+document.getElementById("play").onclick=async()=>{
+ if(playing)return;
+ try{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==="suspended")await audio.resume();
+ }catch(e){status.textContent="此瀏覽器無法啟用音效";return}
+ sequence=songs[document.getElementById("song").value].slice();
+ index=0;playing=true;
+ document.getElementById("play").textContent="♫ 播放中";
+ step();
+};
+document.getElementById("stop").onclick=stop;
+</script>
+</body>
+</html>
